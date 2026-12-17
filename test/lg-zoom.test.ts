@@ -4,9 +4,10 @@
  * and headless-ratchet.test.ts guards against local reimplementations —
  * these cover the v2-side adapters.
  */
-import Zoom from '../src/plugins/zoom/lg-zoom';
-
 import '@testing-library/jest-dom';
+import lightGallery from '../src';
+import { LightGallery } from '../src/lightgallery';
+import Zoom from '../src/plugins/zoom/lg-zoom';
 
 const clampPinchPan = Zoom.prototype.clampPinchPan as (
     this: unknown,
@@ -176,6 +177,124 @@ describe('getCurrentImageActualSizeScale fallbacks', () => {
         // Height-constrained contain-fit: scale = naturalH / stageH.
         expect(scale).toBeCloseTo(1067 / 720, 4);
         expect(scale).not.toBe(1);
+    });
+});
+
+describe('zoom when a slide loses its image', () => {
+    let gallery: LightGallery;
+    let slide: HTMLElement;
+    let image: HTMLImageElement;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+        const element = document.createElement('div');
+        element.innerHTML = '<a href="first.jpg"></a><a href="second.jpg"></a>';
+        document.body.appendChild(element);
+        gallery = lightGallery(element, {
+            plugins: [Zoom],
+            zoomFromOrigin: false,
+            showZoomInOutIcons: true,
+            backdropDuration: 0,
+            speed: 0,
+        });
+        gallery.openGallery(0);
+        jest.runAllTimers();
+        slide = gallery.getSlideItem(0).get();
+        image = slide.querySelector<HTMLImageElement>('.lg-image')!;
+    });
+
+    afterEach(() => {
+        gallery.destroy();
+        jest.runAllTimers();
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+        document.body.innerHTML = '';
+    });
+
+    const doubleClick = () => {
+        image.dispatchEvent(
+            new MouseEvent('dblclick', {
+                bubbles: true,
+                clientX: 20,
+                clientY: 20,
+            }),
+        );
+    };
+
+    const startZoomTransition = () => {
+        Object.defineProperty(image, 'naturalWidth', { value: 800 });
+        Object.defineProperty(image, 'offsetWidth', { value: 400 });
+        doubleClick();
+        // Run the double-click handler before the natural-size timers fire.
+        jest.advanceTimersByTime(100);
+        expect(gallery.outer.hasClass('lg-zoomed')).toBe(true);
+    };
+
+    it('skips a failed slide and allows zoom on the next image', () => {
+        image.dispatchEvent(new Event('error'));
+        const message = slide.querySelector('.lg-error-msg')!;
+        message.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        gallery.getElementById('lg-zoom-in').get().click();
+        expect(gallery.outer.hasClass('lg-zoomed')).toBe(false);
+
+        gallery.goToNextSlide();
+        jest.runAllTimers();
+        gallery.getElementById('lg-zoom-in').get().click();
+        expect(gallery.outer.hasClass('lg-zoomed')).toBe(true);
+    });
+
+    it('cancels a pinch if loading fails before release', () => {
+        const pinch = (type: string, distance: number) => {
+            const event = new Event(type, { bubbles: true });
+            Object.defineProperty(event, 'touches', {
+                value: [
+                    { pageX: 10, pageY: 10 },
+                    { pageX: 10 + distance, pageY: 10 },
+                ],
+            });
+            slide.dispatchEvent(event);
+        };
+
+        pinch('touchstart', 50);
+        expect(gallery.touchAction).toBe('pinch');
+        pinch('touchmove', 100);
+        image.dispatchEvent(new Event('error'));
+        slide.dispatchEvent(new Event('touchend', { bubbles: true }));
+
+        expect(gallery.touchAction).toBeUndefined();
+        expect(gallery.outer.hasClass('lg-zoomed')).toBe(false);
+        expect(gallery.outer.hasClass('lg-zoom-dragging')).toBe(false);
+    });
+
+    it('ignores a double click if the image fails before zoom starts', () => {
+        doubleClick();
+        image.dispatchEvent(new Event('error'));
+        jest.runAllTimers();
+        expect(gallery.outer.hasClass('lg-zoomed')).toBe(false);
+    });
+
+    it('does not apply a delayed zoom to a replacement image', () => {
+        doubleClick();
+        image.replaceWith(image.cloneNode());
+        jest.runAllTimers();
+        expect(gallery.outer.hasClass('lg-zoomed')).toBe(false);
+    });
+
+    it('skips the natural size swap when a zoomed image fails', () => {
+        startZoomTransition();
+
+        image.dispatchEvent(new Event('error'));
+        jest.runAllTimers();
+        expect(gallery.outer.hasClass('lg-actual-size')).toBe(false);
+    });
+
+    it('can close before the natural size is applied', () => {
+        startZoomTransition();
+
+        gallery.closeGallery();
+        jest.runAllTimers();
+        expect(gallery.lgOpened).toBe(false);
     });
 });
 
