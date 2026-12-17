@@ -316,10 +316,12 @@ export default class Zoom {
     }
 
     resetImageTranslate(index: number): void {
-        if (!this.isImageSlide(index)) {
+        const image = this.getSlideImage(index);
+        if (!image) {
             return;
         }
-        const $image = this.core.getSlideItem(index).find('.lg-image').first();
+
+        const $image = this.$LG(image);
         this.imageReset = false;
         $image.removeClass(
             'reset-transition reset-transition-y reset-transition-x',
@@ -332,12 +334,12 @@ export default class Zoom {
     }
 
     setZoomImageSize(delay: number = ZOOM_TRANSITION_DURATION): void {
-        const $image = this.core
-            .getSlideItem(this.core.index)
-            .find('.lg-image')
-            .first();
+        const image = this.getSlideImage(this.core.index);
+        if (!image) {
+            return;
+        }
 
-        const image = $image.get() as HTMLImageElement;
+        const $image = this.$LG(image);
 
         // The natural-px swap must wait out the running zoom animation
         // (button bounce or gesture settle), firing mid-flight cuts it.
@@ -346,7 +348,7 @@ export default class Zoom {
         // !important rules) mid-pinch freezes the visible zoom and
         // corrupts the release clamp's layout measurements.
         setTimeout(() => {
-            if (this.core.touchAction || !this.isCurrentImage(image)) {
+            if (!this.canSetZoomImageSize(image)) {
                 return;
             }
             const actualSizeScale = this.getCurrentImageActualSizeScale();
@@ -358,7 +360,7 @@ export default class Zoom {
         }, delay);
 
         setTimeout(() => {
-            if (this.core.touchAction || !this.isCurrentImage(image)) {
+            if (!this.canSetZoomImageSize(image)) {
                 return;
             }
             const actualSizeScale = this.getCurrentImageActualSizeScale();
@@ -440,10 +442,15 @@ export default class Zoom {
         if (this.zoomInProgress) {
             return;
         }
-        const image = this.getSlideImage(index);
-        if (!image || !this.core.galleryItems[index]?.src) {
+        if (!this.core.galleryItems[index]?.src) {
             return;
         }
+
+        const image = this.getSlideImage(index);
+        if (!image) {
+            return;
+        }
+
         this.zoomInProgress = true;
         this.resetImageTranslate(index);
         setTimeout(() => {
@@ -665,12 +672,11 @@ export default class Zoom {
         });
 
         this.core.getElementById('lg-zoom-out').on('click.lg', () => {
-            // Allow zoom only on image
-            if (!this.isImageSlide(this.core.index)) {
+            const image = this.getSlideImage(this.core.index);
+            if (!image) {
                 return;
             }
 
-            const image = this.getSlideImage(this.core.index);
             let timeout = 0;
             if (this.imageReset) {
                 this.resetImageTranslate(this.core.index);
@@ -803,10 +809,12 @@ export default class Zoom {
      * when already in bounds (the common tap).
      */
     settleIntoBounds(): void {
-        if (!this.isImageSlide(this.core.index)) {
+        const image = this.getSlideImage(this.core.index);
+        if (!image) {
             this.resetZoom();
             return;
         }
+
         // Absolute bounds from the transform-inclusive rendered size
         // (position-independent, the interrupted position may be far
         // out of bounds). Per axis the LEGAL ANCHOR range is
@@ -816,12 +824,7 @@ export default class Zoom {
         // visible, and a plain tap must not recenter it. Only the
         // overflowing-Y floor is stage-aware (vacated strip).
         this.setZoomEssentials();
-        const rect = this.core
-            .getSlideItem(this.core.index)
-            .find('.lg-image')
-            .first()
-            .get()
-            .getBoundingClientRect();
+        const rect = image.getBoundingClientRect();
         // The interrupted spring may also have been mid-SCALE (a pinch
         // release gliding into [1, actual size]); a stranded scale would
         // skip the actual-size machinery its completion owns. Project
@@ -1233,6 +1236,7 @@ export default class Zoom {
             this.resetZoom();
             return;
         }
+
         const _LGel = this.core
             .getSlideItem(this.core.index)
             .find('.lg-img-wrap')
@@ -1376,24 +1380,36 @@ export default class Zoom {
         return y <= maxY;
     }
 
-    private getSlideImage(index: number): HTMLImageElement | null {
-        const slide = this.core.getSlideItem(index).get();
-        return slide?.querySelector<HTMLImageElement>('.lg-image') ?? null;
+    isImageSlide(index: number): boolean {
+        return !!this.getSlideImage(index);
     }
 
     // A zoom timer can outlive its image when loading fails, the user
     // navigates or the gallery reopens at the same index.
-    private isCurrentImage(image: HTMLImageElement | null): boolean {
-        return !!image && image === this.getSlideImage(this.core.index);
+    private isCurrentImage(image: HTMLImageElement): boolean {
+        return image === this.getSlideImage(this.core.index);
     }
 
-    isImageSlide(index: number): boolean {
-        const currentItem = this.core.galleryItems[index];
-        return (
-            !!currentItem &&
-            this.core.getSlideType(currentItem) === 'image' &&
-            !!this.getSlideImage(index)
-        );
+    private canSetZoomImageSize(image: HTMLImageElement): boolean {
+        if (this.core.touchAction) {
+            return false;
+        }
+        return this.isCurrentImage(image);
+    }
+
+    private getSlideImage(index: number): HTMLImageElement | null {
+        const item = this.core.galleryItems[index];
+        if (!item) {
+            return null;
+        }
+        if (this.core.getSlideType(item) !== 'image') {
+            return null;
+        }
+
+        // A load error replaces the image with a message, but the
+        // gallery item still describes an image.
+        const slide = this.core.getSlideItem(index).get();
+        return slide?.querySelector<HTMLImageElement>('.lg-image') ?? null;
     }
 
     getPossibleSwipeDragCords(scale?: number): PossibleCords {

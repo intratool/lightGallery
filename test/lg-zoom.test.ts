@@ -4,11 +4,10 @@
  * and headless-ratchet.test.ts guards against local reimplementations —
  * these cover the v2-side adapters.
  */
+import '@testing-library/jest-dom';
 import lightGallery from '../src';
 import { LightGallery } from '../src/lightgallery';
 import Zoom from '../src/plugins/zoom/lg-zoom';
-
-import '@testing-library/jest-dom';
 
 const clampPinchPan = Zoom.prototype.clampPinchPan as (
     this: unknown,
@@ -188,7 +187,7 @@ describe('zoom when a slide loses its image', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
         const element = document.createElement('div');
         element.innerHTML = '<a href="first.jpg"></a><a href="second.jpg"></a>';
         document.body.appendChild(element);
@@ -221,6 +220,15 @@ describe('zoom when a slide loses its image', () => {
                 clientY: 20,
             }),
         );
+    };
+
+    const startZoomTransition = () => {
+        Object.defineProperty(image, 'naturalWidth', { value: 800 });
+        Object.defineProperty(image, 'offsetWidth', { value: 400 });
+        doubleClick();
+        // Run the double-click handler before the natural-size timers fire.
+        jest.advanceTimersByTime(100);
+        expect(gallery.outer.hasClass('lg-zoomed')).toBe(true);
     };
 
     it('skips a failed slide and allows zoom on the next image', () => {
@@ -272,14 +280,6 @@ describe('zoom when a slide loses its image', () => {
         jest.runAllTimers();
         expect(gallery.outer.hasClass('lg-zoomed')).toBe(false);
     });
-
-    const startZoomTransition = () => {
-        Object.defineProperty(image, 'naturalWidth', { value: 800 });
-        Object.defineProperty(image, 'offsetWidth', { value: 400 });
-        doubleClick();
-        jest.advanceTimersByTime(100);
-        expect(gallery.outer.hasClass('lg-zoomed')).toBe(true);
-    };
 
     it('skips the natural size swap when a zoomed image fails', () => {
         startZoomTransition();
