@@ -480,10 +480,11 @@
       }
     }
     resetImageTranslate(index) {
-      if (!this.isImageSlide(index)) {
+      const image = this.getSlideImage(index);
+      if (!image) {
         return;
       }
-      const $image = this.core.getSlideItem(index).find(".lg-image").first();
+      const $image = this.$LG(image);
       this.imageReset = false;
       $image.removeClass(
         "reset-transition reset-transition-y reset-transition-x"
@@ -495,10 +496,13 @@
       }, 10);
     }
     setZoomImageSize(delay = ZOOM_TRANSITION_DURATION) {
-      const $image = this.core.getSlideItem(this.core.index).find(".lg-image").first();
-      const image = $image.get();
+      const image = this.getSlideImage(this.core.index);
+      if (!image) {
+        return;
+      }
+      const $image = this.$LG(image);
       setTimeout(() => {
-        if (this.core.touchAction || !this.isCurrentImage(image)) {
+        if (!this.canSetZoomImageSize(image)) {
           return;
         }
         const actualSizeScale = this.getCurrentImageActualSizeScale();
@@ -508,7 +512,7 @@
         }
       }, delay);
       setTimeout(() => {
-        if (this.core.touchAction || !this.isCurrentImage(image)) {
+        if (!this.canSetZoomImageSize(image)) {
           return;
         }
         const actualSizeScale = this.getCurrentImageActualSizeScale();
@@ -557,8 +561,11 @@
       if (this.zoomInProgress) {
         return;
       }
+      if (!((_a = this.core.galleryItems[index]) == null ? void 0 : _a.src)) {
+        return;
+      }
       const image = this.getSlideImage(index);
-      if (!image || !((_a = this.core.galleryItems[index]) == null ? void 0 : _a.src)) {
+      if (!image) {
         return;
       }
       this.zoomInProgress = true;
@@ -721,10 +728,10 @@
         this.scrollTop = this.$LG(window).scrollTop();
       });
       this.core.getElementById("lg-zoom-out").on("click.lg", () => {
-        if (!this.isImageSlide(this.core.index)) {
+        const image = this.getSlideImage(this.core.index);
+        if (!image) {
           return;
         }
-        const image = this.getSlideImage(this.core.index);
         let timeout = 0;
         if (this.imageReset) {
           this.resetImageTranslate(this.core.index);
@@ -831,12 +838,13 @@
      * when already in bounds (the common tap).
      */
     settleIntoBounds() {
-      if (!this.isImageSlide(this.core.index)) {
+      const image = this.getSlideImage(this.core.index);
+      if (!image) {
         this.resetZoom();
         return;
       }
       this.setZoomEssentials();
-      const rect = this.core.getSlideItem(this.core.index).find(".lg-image").first().get().getBoundingClientRect();
+      const rect = image.getBoundingClientRect();
       const actualSizeScale = this.getCurrentImageActualSizeScale();
       const targetScale = this.settings.infiniteZoom ? Math.max(this.scale, 1) : Math.min(Math.max(this.scale, 1), Math.max(actualSizeScale, 1));
       const sizeRatio = this.scale > 0 ? targetScale / this.scale : 1;
@@ -1225,19 +1233,31 @@
     isBeyondPossibleBottom(y, maxY) {
       return y <= maxY;
     }
-    getSlideImage(index) {
-      var _a;
-      const slide = this.core.getSlideItem(index).get();
-      return (_a = slide == null ? void 0 : slide.querySelector(".lg-image")) != null ? _a : null;
+    isImageSlide(index) {
+      return !!this.getSlideImage(index);
     }
     // A zoom timer can outlive its image when loading fails, the user
     // navigates or the gallery reopens at the same index.
     isCurrentImage(image) {
-      return !!image && image === this.getSlideImage(this.core.index);
+      return image === this.getSlideImage(this.core.index);
     }
-    isImageSlide(index) {
-      const currentItem = this.core.galleryItems[index];
-      return !!currentItem && this.core.getSlideType(currentItem) === "image" && !!this.getSlideImage(index);
+    canSetZoomImageSize(image) {
+      if (this.core.touchAction) {
+        return false;
+      }
+      return this.isCurrentImage(image);
+    }
+    getSlideImage(index) {
+      var _a;
+      const item = this.core.galleryItems[index];
+      if (!item) {
+        return null;
+      }
+      if (this.core.getSlideType(item) !== "image") {
+        return null;
+      }
+      const slide = this.core.getSlideItem(index).get();
+      return (_a = slide == null ? void 0 : slide.querySelector(".lg-image")) != null ? _a : null;
     }
     getPossibleSwipeDragCords(scale) {
       const $image = this.core.getSlideItem(this.core.index).find(".lg-image").first();

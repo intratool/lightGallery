@@ -131,9 +131,10 @@ export default class Zoom {
     private isBeyondPossibleRight;
     private isBeyondPossibleTop;
     private isBeyondPossibleBottom;
-    private getSlideImage;
-    private isCurrentImage;
     isImageSlide(index: number): boolean;
+    private isCurrentImage;
+    private canSetZoomImageSize;
+    private getSlideImage;
     getPossibleSwipeDragCords(scale?: number): PossibleCords;
     setZoomSwipeStyles(LGel: lgQuery, distance: {
         x: number;
